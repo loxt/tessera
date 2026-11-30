@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { newerRelease, parseVersion } from './update'
+import { macInstallerUrl, newerRelease, parseVersion } from './update'
+
+describe('macInstallerUrl', () => {
+  it('points at the disk image the release workflow publishes for that architecture', () => {
+    expect(macInstallerUrl('0.4.0', 'arm64')).toBe('https://github.com/loxt/tessera/releases/download/v0.4.0/Tessera-mac-arm64.dmg')
+    expect(macInstallerUrl('0.4.0', 'x64')).toBe('https://github.com/loxt/tessera/releases/download/v0.4.0/Tessera-mac-x64.dmg')
+  })
+})
 
 describe('parseVersion', () => {
   it('accepts plain and v-prefixed versions', () => {

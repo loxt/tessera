@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api } from '../api'
+import { api, errorMessage } from '../api'
 import { dispatch, focusedConnectionId } from '../actions'
 import { showMenu } from '../components/ContextMenu'
 import { Icon } from '../components/Icon'
@@ -7,7 +7,7 @@ import { Logo } from '../components/Logo'
 import { ENGINE_LABEL } from '../dialogs/ConnectionDialog'
 import { EnvBadge } from '../components/EnvBadge'
 import { connectionAccent, environmentLabel, type Environment } from '@shared/environment'
-import { activate, closeTab, dismissToast, keyLabel, moveTabToOtherSplit, openConsole, openModal, openSavedConsole, renameConsole, splitTab, unsplitPanes, useApp } from '../store'
+import { activate, closeTab, dismissToast, keyLabel, moveTabToOtherSplit, notify, openConsole, openModal, openSavedConsole, renameConsole, splitTab, unsplitPanes, useApp } from '../store'
 import { TaskIndicator } from './TaskIndicator'
 import type { UpdateInfo } from '@shared/update'
 
@@ -24,9 +24,10 @@ function WorkspaceName() {
 
 const UPDATE_CHECK_MS = 6 * 60 * 60 * 1000
 
-/** Shown when GitHub has a newer release; opens its page (installers + notes) in the browser. */
+/** Shown when GitHub has a newer release; a click downloads it, replaces the installed app and restarts. */
 function UpdateBadge() {
   const [update, setUpdate] = useState<UpdateInfo | null>(null)
+  const [installing, setInstalling] = useState(false)
   useEffect(() => {
     const check = () => api.checkUpdate().then(setUpdate, (err) => console.error('[tessera] update', err))
     check()
@@ -35,9 +36,21 @@ function UpdateBadge() {
   }, [])
   if (!update) return null
   return (
-    <a className="update-badge" href={update.url} target="_blank" rel="noreferrer" title={`Tessera ${update.version} is out — download it on GitHub`}>
-      Update {update.version}
-    </a>
+    <button
+      className="update-badge"
+      disabled={installing}
+      title={installing ? `Downloading Tessera ${update.version}; it restarts when the update is installed` : `Tessera ${update.version} is out — click to install it and restart`}
+      onClick={() => {
+        setInstalling(true)
+        // on success the app restarts; coming back here means it failed or there was nothing to install
+        api
+          .installUpdate()
+          .catch((err) => notify('error', errorMessage(err)))
+          .finally(() => setInstalling(false))
+      }}
+    >
+      {installing ? `Updating to ${update.version}…` : `Update ${update.version}`}
+    </button>
   )
 }
 

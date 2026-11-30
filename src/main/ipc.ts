@@ -14,7 +14,7 @@ import { SessionManager, toDbError } from './sessions'
 import { importDataGripKeymap } from './keymap-import'
 import { resolveTypedPath } from './paths'
 import { currentWorkspace, switchWorkspace } from './workspace'
-import { checkUpdate } from './update'
+import { checkUpdate, installUpdate } from './update'
 
 type Handlers = Omit<TesseraApi, 'onAction' | 'onExportProgress' | 'onAiText' | 'flushSession'>
 
@@ -238,6 +238,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null, onKeymapChang
       switchWorkspace(name ?? undefined)
     },
     checkUpdate,
+    installUpdate,
     copyText: async (text) => {
       if (typeof text !== 'string') throw new Error('Invalid content')
       clipboard.writeText(text)
