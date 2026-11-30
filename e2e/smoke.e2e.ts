@@ -318,6 +318,21 @@ try {
   await resultGrid.locator('.grid-row').nth(1).locator('.gcell').nth(2).dblclick()
   await page.locator('.bulk-badge', { hasText: '3 cells' }).waitFor()
   await page.keyboard.press('Escape')
+
+  step('console: a foreign key cell of a single-table result opens the referenced row')
+  const consoleTitle = (await page.locator('.tabbar .tab.active').innerText()).trim().split('\n')[0]
+  await typeSql(page, 'select * from orders where id = 1;')
+  await execute(page)
+  const fkCell = resultGrid.locator('.gcell.has-action').first()
+  await fkCell.waitFor() // appears once tableInfo (and its foreign keys) has loaded
+  await fkCell.hover()
+  assert.match((await fkCell.locator('.cell-action').getAttribute('title')) ?? '', /^Go to customers \(id = \d+\)$/)
+  await fkCell.locator('.cell-action').click()
+  await page.locator('.tabbar .tab.active', { hasText: 'customers' }).waitFor()
+  const referenced = page.locator('.tab-page:not([hidden]) .grid .grid-row')
+  await referenced.first().waitFor()
+  assert.equal(await referenced.count(), 1, 'the table opens filtered to the referenced row')
+  await page.locator('.tabbar .tab', { hasText: consoleTitle }).click()
   // leave the console showing the earlier result for the steps below
   await typeSql(page, 'select c.id, c.name, count(o.id) as orders\nfrom customers c\nleft join orders o on o.customer_id = c.id\ngroup by c.id, c.name\norder by orders desc;')
   await execute(page)

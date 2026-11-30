@@ -7,6 +7,7 @@ import { api, errorMessage, newId } from '../api'
 import { showMenu } from '../components/ContextMenu'
 import { Icon } from '../components/Icon'
 import { DataGrid, type CellPos, type GridHandle } from '../grid/DataGrid'
+import { fkTarget } from '../grid/fk'
 import { Pager } from '../grid/Pager'
 import { addRow, cellState, changeCount, deleteRows, displayValue, editCell, EMPTY, isEmpty, revertAll, revertRows, toChangeSet, type PendingChanges } from '../grid/changes'
 import { FilterBuilder } from './FilterBuilder'
@@ -268,10 +269,8 @@ export function TableTab({ tab, active }: { tab: TableState; active: boolean }) 
 
   /** "select the referenced row": shared by the cell button and the context menu */
   const fkAction = (r: number, c: number) => {
-    const fk = fkFor(columns[c].name)
-    const v = displayValue(pending, rows, r, c)
-    if (!fk || v === null || v === undefined) return undefined
-    return { title: `Go to ${fk.refTable} (${fk.refColumns[0]} = ${typeof v === 'object' ? '…' : String(v)})`, run: () => follow(fk, v) }
+    const to = fkTarget(info, columns[c].name, displayValue(pending, rows, r, c), engine)
+    return to && { title: to.title, run: () => openTable(tab.connectionId, to.schema, to.table, to.where) }
   }
 
   const onCellMenu = (e: React.MouseEvent, pos: CellPos | null) => {

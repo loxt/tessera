@@ -8,10 +8,11 @@ import { Icon } from '../components/Icon'
 import { api, errorMessage } from '../api'
 import { DataGrid, type CellPos, type GridHandle } from '../grid/DataGrid'
 import { ColumnFilter, filterKey } from '../grid/ColumnFilter'
+import { fkTarget } from '../grid/fk'
 import { Pager } from '../grid/Pager'
 import { SelectionSummary } from '../grid/SelectionSummary'
 import { cellState, changeCount, displayValue, editCell, EMPTY, isEmpty, revertAll, revertRows, toChangeSet, type PendingChanges } from '../grid/changes'
-import { notify, openModal, reviewChanges, useApp } from '../store'
+import { notify, openModal, openTable, reviewChanges, useApp } from '../store'
 import { singleTableSource, whyReadOnly } from './editable'
 import { RecordPanel } from '../table/RecordPanel'
 import { AiPanel } from './AiPanel'
@@ -85,7 +86,11 @@ export interface Editing {
   onApplied: (res: ExecResult) => void
 }
 
-/** Loads the table behind a single-table SELECT and says whether its result can be edited. */
+/**
+ * Loads the table behind a single-table SELECT and says whether its result can be edited.
+ * The table is loaded even when editing is off (read-only source, pinned snapshot): its
+ * foreign keys still drive the "go to referenced row" cell button.
+ */
 function useEditTarget(tab: ResultTab, engine: Engine, editing: Editing | undefined, isPinned: boolean): { info: TableInfo | null; reason: string | null } {
   const [state, setState] = useState<{ info: TableInfo | null; reason: string | null }>({ info: null, reason: null })
   const connectionId = editing?.connectionId
@@ -94,16 +99,15 @@ function useEditTarget(tab: ResultTab, engine: Engine, editing: Editing | undefi
   useEffect(() => {
     setState({ info: null, reason: null })
     if (!connectionId) return
-    if (isPinned) return setState({ info: null, reason: 'pinned snapshot' })
-    if (readOnly) return setState({ info: null, reason: 'read-only data source' })
+    const blocked = isPinned ? 'pinned snapshot' : readOnly ? 'read-only data source' : null
     const src = singleTableSource(tab.sql, engine)
     const schema = src?.schema ?? defaultSchema
-    if (!src || !schema) return setState({ info: null, reason: 'not a single-table SELECT' })
+    if (!src || !schema) return setState({ info: null, reason: blocked ?? 'not a single-table SELECT' })
     let live = true
     api
       .tableInfo(connectionId, schema, src.table)
-      .then((info) => live && setState({ info, reason: whyReadOnly(tab.result.columns, info) }))
-      .catch((err) => live && setState({ info: null, reason: errorMessage(err) }))
+      .then((info) => live && setState({ info, reason: blocked ?? whyReadOnly(tab.result.columns, info) }))
+      .catch((err) => live && setState({ info: null, reason: blocked ?? errorMessage(err) }))
     return () => {
       live = false
     }
@@ -192,6 +196,11 @@ function ResultView({ tab, engine, source, onFetchAll, onPage, onCount, isPinned
   const chartResult = useMemo(() => ({ ...tab.result, rows: order.map((r) => rows[r]) }), [tab, rows, order])
   const getValue = useCallback((r: number, c: number) => (order[r] === undefined ? undefined : displayValue(pending, rows, order[r], c)), [rows, order, pending])
   const getState = useCallback((r: number, c: number) => (order[r] === undefined ? undefined : cellState(pending, rows.length, order[r], c)), [rows, order, pending])
+  /** foreign key cells of a single-table result open the referenced row, like in a table tab */
+  const fkAction = (r: number, c: number) => {
+    const to = editing && fkTarget(target.info, tab.result.columns[c].name, getValue(r, c), engine)
+    return to ? { title: to.title, run: () => openTable(editing.connectionId, to.schema, to.table, to.where) } : undefined
+  }
   const edit = (cells: CellPos[], value: CellValue) => setPending((p) => cells.reduce((acc, cell) => editCell(acc, rows, order[cell.r], cell.c, value), p))
 
   const submit = async () => {
@@ -270,6 +279,7 @@ function ResultView({ tab, engine, source, onFetchAll, onPage, onCount, isPinned
         filteredColumns={filteredCols}
         onFilterColumn={(col, anchor) => setFiltering({ col, anchor })}
         onOpenJson={(p) => openModal({ kind: 'json', title: `${tab.result.columns[p.c].name} · row ${(tab.offset ?? 0) + p.r + 1}`, text: String(getValue(p.r, p.c) ?? '') })}
+        cellAction={fkAction}
         onSort={(col) => setSort((s) => (s?.col !== col ? { col, dir: 'asc' } : s.dir === 'asc' ? { col, dir: 'desc' } : null))}
         onCommand={(id) => {
           if (id === 'grid.export') exportData()
