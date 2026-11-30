@@ -311,6 +311,17 @@ svg.i { width: 16px; height: 16px; flex: none; }
 .gcell.inserted { background: var(--cell-inserted); }
 .gcell.deleted { background: var(--cell-deleted); text-decoration: line-through; }
 .gcell.edited.sel, .gcell.inserted.sel { filter: brightness(1.15); }
+/* inline cell action (follow a foreign key): shown on hover or on the focused cell */
+.gcell.has-action { position: relative; }
+.cell-action {
+  display: none; position: absolute; top: 4px; right: 4px; width: 22px; height: 20px; padding: 0;
+  align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--panel); color: var(--accent); font: 13px/1 var(--ui-font); cursor: pointer;
+}
+/* numbers are right-aligned: keep the button off the digits */
+.gcell.num .cell-action { right: auto; left: 4px; }
+.gcell.has-action:hover .cell-action, .gcell.has-action.focus .cell-action { display: flex; }
+.cell-action:hover { border-color: var(--accent); background: var(--accent); color: var(--panel); }
 .cell-editor {
   position: absolute; z-index: 5; border: 2px solid var(--accent); border-radius: 6px; background: var(--input-bg);
   font: inherit; padding: 0 9px; outline: none; user-select: text; box-shadow: var(--focus-ring);

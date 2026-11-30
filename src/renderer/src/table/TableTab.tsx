@@ -266,18 +266,26 @@ export function TableTab({ tab, active }: { tab: TableState; active: boolean }) 
 
   const fkFor = (colName: string) => info?.foreignKeys.find((fk) => fk.columns.length === 1 && fk.columns[0] === colName)
 
+  /** "select the referenced row": shared by the cell button and the context menu */
+  const fkAction = (r: number, c: number) => {
+    const fk = fkFor(columns[c].name)
+    const v = displayValue(pending, rows, r, c)
+    if (!fk || v === null || v === undefined) return undefined
+    return { title: `Go to ${fk.refTable} (${fk.refColumns[0]} = ${typeof v === 'object' ? '…' : String(v)})`, run: () => follow(fk, v) }
+  }
+
   const onCellMenu = (e: React.MouseEvent, pos: CellPos | null) => {
     if (!pos) return
     const fk = fkFor(columns[pos.c].name)
-    const v = displayValue(pending, rows, pos.r, pos.c)
+    const go = fkAction(pos.r, pos.c)
     showMenu(e, [
       { label: 'Copy', shortcut: '⌘C', run: () => document.execCommand('copy') },
       { label: 'Value Viewer', shortcut: '⇧↩', run: () => grid.current?.toggleViewer() },
       { label: 'Filter by This Value', run: () => filterBy(pos) },
       {
         label: fk ? `Go to ${fk.refTable}` : 'Go to Referenced Row',
-        disabled: !fk || v === null || v === undefined,
-        run: () => follow(fk!, v ?? null)
+        disabled: !go,
+        run: () => go?.run()
       },
       { label: 'Open Record', run: () => setRecordOpen(true) },
       'separator',
@@ -438,6 +446,7 @@ export function TableTab({ tab, active }: { tab: TableState; active: boolean }) 
             void apply({ orderBy: next })
           }}
           onCellMenu={onCellMenu}
+          cellAction={fkAction}
           onFocusRow={setFocusRow}
           onOpenJson={(p) =>
             openModal({

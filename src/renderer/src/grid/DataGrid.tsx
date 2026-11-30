@@ -48,6 +48,8 @@ interface Props {
   sort?: { col: number; dir: 'asc' | 'desc' } | null
   onSort?: (col: number) => void
   onCellMenu?: (e: React.MouseEvent, pos: CellPos | null) => void
+  /** inline button shown on hover/focus for cells that have one (e.g. follow a foreign key) */
+  cellAction?: (r: number, c: number) => { title: string; run: () => void } | undefined
   /** table-level grid actions (grid.addRow, grid.submit…); return false when not applicable */
   onCommand?: (actionId: string) => boolean
   rowNumberOffset?: number
@@ -93,7 +95,7 @@ function initialWidths(columns: ColumnMeta[], rowCount: number, getValue: Props[
 }
 
 export function DataGrid(props: Props) {
-  const { columns, rowCount, getValue, getState, editable, onEdit, sort, onSort, onCellMenu, onCommand, rowNumberOffset = 0, resetKey } = props
+  const { columns, rowCount, getValue, getState, editable, onEdit, sort, onSort, onCellMenu, cellAction, onCommand, rowNumberOffset = 0, resetKey } = props
   const ref = useRef<HTMLDivElement>(null)
   const visCols = useMemo(() => columns.map((_, i) => i).filter((i) => !props.hidden?.includes(i)), [columns, props.hidden])
   const [widths, setWidths] = useState<number[]>(() => initialWidths(columns, rowCount, getValue, props.onFilterColumn ? FILTER_BUTTON : 0))
@@ -315,8 +317,10 @@ export function DataGrid(props: Props) {
           const state = getState?.(r, c)
           const numeric = typeof v === 'number' || NUMERIC.test(columns[c].type)
           const json = !!props.onOpenJson && isJsonCell(columns[c].type, v)
+          const action = cellAction?.(r, c)
           const cls = [
             'gcell',
+            action && 'has-action',
             numeric && 'num',
             json && 'has-json',
             v === null && 'null',
@@ -375,6 +379,20 @@ export function DataGrid(props: Props) {
                 </>
               ) : (
                 formatCell(v)
+              )}
+              {action && (
+                <button
+                  className="cell-action"
+                  tabIndex={-1}
+                  title={action.title}
+                  aria-label={action.title}
+                  // keep the click from starting a selection drag or a cell edit
+                  onMouseDown={(e) => (e.stopPropagation(), e.preventDefault())}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                  onClick={action.run}
+                >
+                  →
+                </button>
               )}
             </div>
           )
