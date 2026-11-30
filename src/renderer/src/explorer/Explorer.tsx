@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { qualified, quoteIdent } from '@shared/dml'
 import { connectionAccent } from '@shared/environment'
 import type { ConnectionProfile, ConsoleFile, DbNode, Engine } from '@shared/model'
+import { runConsoleScript, runSqlScriptFile } from '../actions'
 import { api, errorMessage } from '../api'
 import { showMenu, type MenuEntry } from '../components/ContextMenu'
 import { EnvBadge } from '../components/EnvBadge'
@@ -330,6 +331,8 @@ async function generate(connId: string, engine: Engine, schema: string, table: s
   }
 }
 
+const runFile = (connId: string, schema?: string) => void runSqlScriptFile(connId, schema).catch((err) => notify('error', errorMessage(err)))
+
 function connectionMenu(c: ConnectionProfile): MenuEntry[] {
   return [
     { label: 'New Query Console', run: () => openConsole(c.id) },
@@ -339,6 +342,7 @@ function connectionMenu(c: ConnectionProfile): MenuEntry[] {
       disabled: !consolesOf(c.id).length,
       run: () => openModal({ kind: 'palette', mode: 'consoles', connectionId: c.id })
     },
+    { label: 'Run SQL Script…', run: () => runFile(c.id) },
     { label: 'Refresh', shortcut: '⌘⌥Y', run: () => void refreshConnection(c.id) },
     { label: 'Properties…', shortcut: '⌘I', run: () => openModal({ kind: 'connection', editId: c.id }) },
     {
@@ -372,6 +376,13 @@ function menuFor(row: Row): MenuEntry[] {
   if (row.type === 'console') {
     return [
       { label: 'Open', shortcut: '↩', run: () => void openSavedConsole(row.file.id) },
+      {
+        label: 'Run',
+        run: () => {
+          const tabId = openSavedConsole(row.file.id)
+          if (tabId) runConsoleScript(tabId)
+        }
+      },
       { label: 'Rename…', run: () => void renameConsole(row.file.id) },
       { label: 'Copy SQL', run: () => copy(row.file.text) },
       'separator',
@@ -386,6 +397,7 @@ function menuFor(row: Row): MenuEntry[] {
   if (node.kind === 'schema') {
     return [
       { label: 'New Query Console', run: () => openConsole(connId, '', { schema: node.name }) },
+      { label: 'Run SQL Script…', run: () => runFile(connId, node.name) },
       { label: 'Refresh', run: () => void loadChildren(row.key) },
       { label: 'Copy Name', run: () => copy(node.name) },
       'separator',
