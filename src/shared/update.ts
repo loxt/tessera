@@ -5,7 +5,13 @@ export interface UpdateInfo {
   url: string
 }
 
-const SEMVER = /^v?(\d+)\.(\d+)\.(\d+)$/
+/** macOS bundle identifier ("appId" in package.json): what a downloaded update must be. */
+export const APP_ID = 'dev.tessera.app'
+
+/** The macOS installer of a release; the file name is fixed by "artifactName" in package.json. */
+export const macInstallerUrl = (version: string, arch: string): string => `https://github.com/${RELEASES_REPO}/releases/download/v${version}/Tessera-mac-${arch}.dmg`
+
+const SEMVER =/^v?(\d+)\.(\d+)\.(\d+)$/
 
 /** Parses "1.2.3" / "v1.2.3"; null for anything else (pre-releases included). */
 export function parseVersion(v: string): [number, number, number] | null {

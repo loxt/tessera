@@ -121,6 +121,8 @@ export interface TesseraApi {
   switchWorkspace(name: string | null): Promise<void>
   /** The newer Tessera release on GitHub, or null when up to date (or offline). */
   checkUpdate(): Promise<UpdateInfo | null>
+  /** Downloads that release, replaces the installed application and restarts it (macOS); elsewhere opens the release page. */
+  installUpdate(): Promise<void>
   /** Same as exportToFile, into a string (clipboard). */
   exportToText(source: ExportSource, format: ExportFormat, opts: ExportOptions): Promise<string>
   /** Shows an open dialog; `read` also returns the file's UTF-8 content. */
@@ -143,5 +145,5 @@ export const API_METHODS: ApiMethod[] = [
   'execute', 'cancel', 'closeSession', 'setAutoCommit', 'commit', 'rollback',
   'tableData', 'countRows', 'applyChanges', 'explain',
   'getPrefs', 'setPrefs', 'getSession', 'setSession', 'getKeymap', 'setKeymap', 'importDataGripKeymap', 'listConsoles', 'saveConsoles', 'history', 'clearHistory', 'getSnippets', 'saveSnippets', 'getViews', 'saveViews', 'readImportFile', 'aiStatus', 'aiRun', 'aiCancel', 'schemaSnapshot',
-  'saveFile', 'openFile', 'copyText', 'currentWorkspace', 'switchWorkspace', 'checkUpdate', 'chooseSavePath', 'checkSavePath', 'exportToFile', 'exportToText'
+  'saveFile', 'openFile', 'copyText', 'currentWorkspace', 'switchWorkspace', 'checkUpdate', 'installUpdate', 'chooseSavePath', 'checkSavePath', 'exportToFile', 'exportToText'
 ]
