@@ -580,6 +580,12 @@ try {
   await tree.getByText('reports', { exact: true }).waitFor()
   assert.ok(await tree.getByText('console', { exact: true }).isVisible(), 'closed console is still listed in the explorer')
   await shot(page, '09c-consoles-in-explorer')
+  // Run from the explorer executes the whole script, also for a console that is not open yet
+  await page.locator('.tabbar .tab', { hasText: 'reports' }).locator('button[aria-label="Close tab"]').click()
+  await tree.getByText('reports', { exact: true }).click({ button: 'right' })
+  await page.locator('.ctx-menu').getByText('Run', { exact: true }).click()
+  await page.locator('.tabbar .tab.active', { hasText: 'reports' }).waitFor()
+  await page.locator('.tab-page:not([hidden]) .results .grid .gcell', { hasText: /^42$/ }).waitFor()
 
   step('keymap: imported DataGrip shortcuts drive the editor; record a new one')
   const keymap = await page.evaluate(() => window.tessera.getKeymap())

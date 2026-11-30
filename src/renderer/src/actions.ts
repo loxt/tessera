@@ -60,12 +60,28 @@ export function flushControllers(): void {
 }
 
 const controllers = new Map<string, TabController>()
+/** tabs whose script runs as soon as they mount (Run SQL Script from the explorer) */
+const runOnMount = new Set<string>()
 
 export function registerController(tabId: string, c: TabController): () => void {
   controllers.set(tabId, c)
+  if (runOnMount.delete(tabId)) c.executeScript?.()
   return () => {
     if (controllers.get(tabId) === c) controllers.delete(tabId)
   }
+}
+
+/** Runs a console tab's whole script, like DataGrip's Run on a .sql file; waits for a just-opened tab to mount. */
+export function runConsoleScript(tabId: string): void {
+  const c = controllers.get(tabId)
+  if (c?.executeScript) c.executeScript()
+  else runOnMount.add(tabId)
+}
+
+/** DataGrip's Run SQL Script…: picks a .sql file and runs it on the data source (and schema) in a new console. */
+export async function runSqlScriptFile(connectionId: string, schema?: string): Promise<void> {
+  const f = await api.openFile([{ name: 'SQL', extensions: ['sql', 'txt'] }, { name: 'All files', extensions: ['*'] }], true)
+  if (f) runConsoleScript(openConsole(connectionId, f.content ?? '', { name: f.path.split('/').pop() ?? 'script.sql', schema }))
 }
 
 /** Cancels the query running in a tab, through its controller when it has one (so the console logs it). */
