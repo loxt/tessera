@@ -303,12 +303,12 @@ function EditorFontSettings() {
 /** Settings → General → AI assistant: where Claude Code is, and whether it starts. */
 function AiSettings() {
   const path = useApp((s) => s.prefs.claudePath)
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | 'checking' | null>(null)
+  const [status, setStatus] = useState<{ ok: boolean; text: string; path?: string } | 'checking' | null>(null)
   const check = async () => {
     setStatus('checking')
     try {
       const st = await api.aiStatus()
-      setStatus(st.available ? { ok: true, text: `${st.version} · ${st.path}` } : { ok: false, text: st.error ?? 'Not available' })
+      setStatus(st.available ? { ok: true, text: st.version ?? '', path: st.path } : { ok: false, text: st.error ?? 'Not available' })
     } catch (err) {
       setStatus({ ok: false, text: errorMessage(err) })
     }
@@ -324,7 +324,22 @@ function AiSettings() {
       </div>
       <span />
       <span className={`small ${status && status !== 'checking' ? (status.ok ? 'test-result ok' : 'test-result err') : 'muted'}`} style={{ whiteSpace: 'normal' }}>
-        {status === 'checking' ? 'Checking…' : status ? status.text : 'Uses your Claude Code login (no API key in Tessera). Leave empty unless Claude Code lives somewhere unusual; the file must be named claude.'}
+        {status === 'checking' ? 'Checking…' : status ? (
+          <>
+            {status.text}
+            {status.path && (
+              // own line, and a long path wraps only after a folder separator, never inside a name like anthropic-ai
+              <span className="mono" style={{ display: 'block' }}>
+                {status.path.split(/(?<=[\\/])/).map((part, i) => (
+                  <span key={i} style={{ whiteSpace: 'nowrap' }}>
+                    {part}
+                    <wbr />
+                  </span>
+                ))}
+              </span>
+            )}
+          </>
+        ) : 'Uses your Claude Code login (no API key in Tessera). Leave empty unless Claude Code lives somewhere unusual; the file must be named claude (claude.exe or claude.cmd on Windows).'}
       </span>
     </>
   )
