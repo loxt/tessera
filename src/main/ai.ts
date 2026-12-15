@@ -4,8 +4,12 @@
 import { spawn, execFile, type ChildProcess } from 'node:child_process'
 import { access, constants, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, dirname, isAbsolute, join } from 'node:path'
+import { basename, delimiter, dirname, isAbsolute, join } from 'node:path'
 import type { AiResult, AiStatus } from '@shared/api'
+
+const IS_WIN = process.platform === 'win32'
+/** the executable's file name: Windows only runs it with its extension */
+const isClaudeName = (p: string) => (IS_WIN ? basename(p).toLowerCase() === 'claude.exe' : basename(p) === 'claude')
 
 const TIMEOUT_MS = 5 * 60_000
 const MAX_PROMPT_CHARS = 400_000
@@ -31,24 +35,51 @@ const executable = async (p: string) => {
  * `claude`, and neither the file nor its folder writable by everyone (not something dropped in /tmp).
  */
 async function trustedCustomPath(p: string | undefined): Promise<string | undefined> {
-  if (!p || !isAbsolute(p) || basename(p) !== 'claude') return undefined
+  if (!p || !isAbsolute(p)) return undefined
+  p = npmShimTarget(p)
+  if (!isClaudeName(p)) return undefined
   try {
     const [file, dir] = await Promise.all([stat(p), stat(dirname(p))])
-    const worldWritable = (m: number) => (m & 0o002) !== 0
+    // Windows reports no permission bits worth reading (files show as 0o666), so only the name and the file count there
+    const worldWritable = (m: number) => !IS_WIN && (m & 0o002) !== 0
     return file.isFile() && !worldWritable(file.mode) && !worldWritable(dir.mode) ? p : undefined
   } catch {
     return undefined
   }
 }
 
+/**
+ * npm on Windows installs a `claude.cmd` shim that only forwards to the package's own `claude.exe`. Run that exe
+ * directly: a .cmd needs a shell, and cmd.exe would mangle (or interpret) the prompt in the arguments.
+ */
+function npmShimTarget(p: string): string {
+  if (!IS_WIN || basename(p).toLowerCase() !== 'claude.cmd') return p
+  return join(dirname(p), 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe')
+}
+
+function installCandidates(home: string): string[] {
+  if (!IS_WIN) return [join(home, '.local/bin/claude'), join(home, '.claude/local/claude'), '/opt/homebrew/bin/claude', '/usr/local/bin/claude']
+  const appData = process.env.APPDATA || join(home, 'AppData', 'Roaming')
+  return [join(home, '.local', 'bin', 'claude.exe'), npmShimTarget(join(appData, 'npm', 'claude.cmd'))]
+}
+
+/** Windows: the first claude.exe or claude.cmd on PATH, as `where` lists them. */
+function whereClaude(): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile('where.exe', ['claude'], { timeout: 5000, windowsHide: true }, (err, out) => {
+      const found = err ? [] : out.split(/\r?\n/).map((l) => npmShimTarget(l.trim()))
+      resolve(found.find((p) => isAbsolute(p) && isClaudeName(p)) ?? null)
+    })
+  })
+}
+
 /** A packaged app does not get the shell's PATH, so look where installers put `claude`, then ask a login shell. */
 async function findClaude(preferred?: string): Promise<string | null> {
   const home = homedir()
   const custom = await trustedCustomPath(preferred)
-  const candidates = [custom, process.env.TESSERA_CLAUDE_PATH, process.env.LATTICE_CLAUDE_PATH, join(home, '.local/bin/claude'), join(home, '.claude/local/claude'), '/opt/homebrew/bin/claude', '/usr/local/bin/claude'].filter(
-    (p): p is string => !!p
-  )
-  for (const p of candidates) if (await executable(p)) return p
+  const candidates = [custom, process.env.TESSERA_CLAUDE_PATH, process.env.LATTICE_CLAUDE_PATH, ...installCandidates(home)].filter((p): p is string => !!p)
+  for (const p of candidates.map(npmShimTarget)) if (await executable(p)) return p
+  if (IS_WIN) return whereClaude()
   return new Promise((resolve) => {
     execFile(process.env.SHELL || '/bin/zsh', ['-lc', 'command -v claude'], { timeout: 5000 }, (err, out) => {
       const p = out?.trim().split('\n').pop()
@@ -61,7 +92,7 @@ export async function aiStatus(preferred?: string): Promise<AiStatus> {
   const path = await findClaude(preferred)
   if (!path) return { available: false, error: 'Claude Code was not found. Install it (claude.com/claude-code) or set its path in Settings.' }
   return new Promise((resolve) => {
-    execFile(path, ['--version'], { timeout: 10_000 }, (err, out) => {
+    execFile(path, ['--version'], { timeout: 10_000, windowsHide: true }, (err, out) => {
       if (err) resolve({ available: false, path, error: `Claude Code did not start: ${err.message}` })
       else resolve({ available: true, path, version: out.trim() })
     })
@@ -73,6 +104,8 @@ const requests = new Map<string, { child?: ChildProcess; cancelled: boolean }>()
 
 /** Signals the whole process group: the CLI's own children must not keep its output pipe open. */
 function signal(child: ChildProcess, sig: NodeJS.Signals): void {
+  // Windows has no process groups to signal; kill() terminates the process outright
+  if (IS_WIN) return void child.kill(sig)
   try {
     if (child.pid) process.kill(-child.pid, sig)
     else child.kill(sig)
@@ -129,11 +162,12 @@ export async function runAi(requestId: string, system: string, user: string, onT
     '--system-prompt', system
   ]
   const home = homedir()
-  const env = { ...process.env, PATH: [process.env.PATH, join(home, '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin'].filter(Boolean).join(':') }
+  // Windows apps inherit the full PATH (and spelling it PATH next to the inherited Path would duplicate the key)
+  const env = IS_WIN ? process.env : { ...process.env, PATH: [process.env.PATH, join(home, '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin'].filter(Boolean).join(delimiter) }
 
   return new Promise<AiResult>((resolve) => {
-    // its own process group, so stop() reaches whatever the CLI starts
-    const child = spawn(path, args, { env, stdio: ['pipe', 'pipe', 'pipe'], detached: true })
+    // its own process group, so stop() reaches whatever the CLI starts; on Windows detached would open a console window
+    const child = spawn(path, args, { env, stdio: ['pipe', 'pipe', 'pipe'], detached: !IS_WIN, windowsHide: true })
     entry.child = child
     let text = ''
     let buffered = ''
